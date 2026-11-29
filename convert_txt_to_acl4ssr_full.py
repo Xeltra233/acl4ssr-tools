@@ -11,10 +11,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 OUTPUT_SUFFIX = ".acl4ssr-full.yaml"
 INPUT_SUFFIXES = (".txt", ".yaml", ".yml")
-ACL4SSR_REMOTE_TEMPLATE = (
-    "https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/"
-    "Clash/config/ACL4SSR_Online_Full.ini"
-)
+ACL4SSR_LOCAL_TEMPLATE = SCRIPT_DIR / "ACL4SSR_Online_Full.ini"
 
 
 def converter():
@@ -90,8 +87,8 @@ def main() -> int:
         print(f"\nERROR: {exc}")
         return 1
 
-    template_source = ACL4SSR_REMOTE_TEMPLATE
-    print(f"Remote template: {template_source}")
+    template_source = str(ACL4SSR_LOCAL_TEMPLATE)
+    print(f"Local template: {template_source}")
     sources = find_sources()
 
     if not sources:

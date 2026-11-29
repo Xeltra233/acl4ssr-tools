@@ -1,8 +1,8 @@
 # ACL4SSR 本地转换工具
 
-把 Clash/Mihomo 的节点片段或完整配置转换成可导入的 Mihomo YAML，并套用远程原版 ACL4SSR 全分组模板。
+把 Clash/Mihomo 的节点片段或完整配置转换成可导入的 Mihomo YAML，并套用同目录的 `ACL4SSR_Online_Full.ini` 本地定制模板。
 
-远程模板：
+本地模板基于 ACL4SSR 全分组模板，保留远程规则集更新，同时补充 Steam 分流；双击转换不再下载远程 INI 覆盖这些定制。上游模板来源：
 
 ```text
 https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/config/ACL4SSR_Online_Full.ini
@@ -52,7 +52,7 @@ profile.yaml -> profile.acl4ssr-full.yaml
 
 ```powershell
 python C:\project\acl4ssr-tools\fragment_to_mihomo_yaml.py C:\path\to\nodes.txt `
-  --acl4ssr-template https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/config/ACL4SSR_Online_Full.ini `
+  --acl4ssr-template C:\project\acl4ssr-tools\ACL4SSR_Online_Full.ini `
   -o C:\path\to\acl4ssr-full.yaml
 ```
 
@@ -60,7 +60,7 @@ python C:\project\acl4ssr-tools\fragment_to_mihomo_yaml.py C:\path\to\nodes.txt 
 
 ```powershell
 python C:\project\acl4ssr-tools\fragment_to_mihomo_yaml.py C:\path\to\profile.yaml `
-  --acl4ssr-template https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/config/ACL4SSR_Online_Full.ini `
+  --acl4ssr-template C:\project\acl4ssr-tools\ACL4SSR_Online_Full.ini `
   -o C:\path\to\acl4ssr-full.yaml
 ```
 
@@ -78,6 +78,18 @@ python C:\project\acl4ssr-tools\fragment_to_mihomo_yaml.py C:\path\to\profile.ya
 - 源配置没有定义、模板也不提供的引用会被裁剪，并打印 `warning: dropped dangling rule-set:... reference from dns`
 
 不做这步处理时，Mihomo 会直接拒绝加载并报 `not found rule-set: cn-domain`。
+
+## Steam 分流
+
+- `Steam` 和 `SteamCN` 均进入“游戏平台”，包括 Steam 国内下载 CDN；不再由 `SteamCN` 单独分到“全球直连”。
+- 补充 `steamserver.net`，覆盖 Steam 连接管理服务器。
+- 为观测到的 `steamcloudhk2.blob.core.windows.net`、`steamcloud-hkg.oss-accelerate.aliyuncs.com` 添加精确域名规则，排在微软及国内通用规则之前。
+- 不把整个 `windows.net`、`aliyuncs.com` 或通用 OCSP 证书服务归为游戏平台，也不将临时 Fake-IP 写进分流规则。仅凭路由器域名规则无法区分哪个 Windows 进程发起了共享服务请求。
+- “游戏平台”选择 `DIRECT` 时仍然直连；这些修改统一分组，不替用户选择代理节点。
+
+已有配置不会在路由器上自动生效，需要重新导入并加载更新后的 YAML。双击入口仍跳过已套用 ACL4SSR 的配置；如需显式重生成已有配置，可使用上面的命令行入口并指定不同输出路径。显式使用远程原版 INI 不包含本地 Steam 修正。
+
+定向回归：`python -m unittest -v test_steam_routing`，实际运行命令行与批量转换入口，检查输出规则及优先级；不替代路由器实时命中验证。
 
 ## 说明
 
