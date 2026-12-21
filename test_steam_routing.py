@@ -33,7 +33,7 @@ class SteamRoutingTests(unittest.TestCase):
             "ACL4SSR_Online_Full.ini",
         ):
             shutil.copyfile(ROOT / name, batch / name)
-        source = batch / "nodes.txt"
+        source = batch / "MESL-ACL4SSR.yaml"
         source.write_text(
             "proxies:\n"
             "  - name: HK test\n"
@@ -42,7 +42,9 @@ class SteamRoutingTests(unittest.TestCase):
             "    port: 9\n",
             encoding="utf-8",
         )
+        source_bytes_before = source.read_bytes()
         cli_output = work / "cli.yaml"
+        batch_output = batch / "MESL-ACL4SSR.acl4ssr-full.yaml"
         env = dict(os.environ, PYTHONUTF8="1", ACL4SSR_SKIP_PY_PAUSE="1")
         commands = (
             [
@@ -70,12 +72,28 @@ class SteamRoutingTests(unittest.TestCase):
                 raise AssertionError(
                     f"Converter exited {result.returncode}:\n{result.stdout}\n{result.stderr}"
                 )
+        if source.read_bytes() != source_bytes_before:
+            raise AssertionError("Batch conversion modified the source YAML")
+        if not batch_output.is_file() or batch_output.resolve() == source.resolve():
+            raise AssertionError(
+                "Batch conversion did not preserve the source and write the suffixed output"
+            )
+        cls.source_path = source
+        cls.source_bytes_before = source_bytes_before
+        cls.batch_output_path = batch_output
         cls.profiles = {
             "cli": yaml.safe_load(cli_output.read_text(encoding="utf-8")),
-            "batch": yaml.safe_load(
-                (batch / "nodes.acl4ssr-full.yaml").read_text(encoding="utf-8")
-            ),
+            "batch": yaml.safe_load(batch_output.read_text(encoding="utf-8")),
         }
+
+    def test_batch_preserves_mesl_source_and_writes_acl4ssr_output(self) -> None:
+        self.assertEqual(self.source_path.name, "MESL-ACL4SSR.yaml")
+        self.assertEqual(
+            self.batch_output_path.name,
+            "MESL-ACL4SSR.acl4ssr-full.yaml",
+        )
+        self.assertNotEqual(self.source_path.resolve(), self.batch_output_path.resolve())
+        self.assertEqual(self.source_path.read_bytes(), self.source_bytes_before)
 
     def test_steam_and_download_providers_use_game_policy(self) -> None:
         for entry, profile in self.profiles.items():

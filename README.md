@@ -29,17 +29,12 @@ C:\project\acl4ssr-tools
 C:\project\acl4ssr-tools\run_convert_acl4ssr_full.bat
 ```
 
-脚本会扫描同目录下所有输入文件，为每个文件生成：
+脚本会扫描同目录下所有输入文件，为每个文件生成独立的 `.acl4ssr-full.yaml` 输出，**保留原输入文件，不会原地覆盖**：
 
 ```text
-原文件名.acl4ssr-full.yaml
-```
-
-例如：
-
-```text
-nodes.txt   -> nodes.acl4ssr-full.yaml
-profile.yaml -> profile.acl4ssr-full.yaml
+nodes.txt             -> nodes.acl4ssr-full.yaml
+profile.yaml          -> profile.acl4ssr-full.yaml
+MESL-ACL4SSR.yaml     -> MESL-ACL4SSR.acl4ssr-full.yaml
 ```
 
 已经是 `.acl4ssr-full.yaml` 的输出文件会被跳过，不会重复转换。已经套用过 ACL4SSR 规则的 YAML（`rule-providers` 指向 ACL4SSR，或分组里带“漏网之鱼”）也会被识别并跳过，转换时打印 `SKIP: xxx.yaml 已套用 ACL4SSR 规则，跳过不重新生成`，原文件不改动。多个输入映射到同一输出名时脚本直接报错退出，不会覆盖。
