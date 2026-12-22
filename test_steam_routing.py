@@ -12,7 +12,7 @@ import unittest
 
 import yaml
 
-from fragment_to_mihomo_yaml import validate_profile
+from fragment_to_mihomo_yaml import iter_rule_set_refs, validate_profile
 
 
 ROOT = Path(__file__).resolve().parent
@@ -34,15 +34,58 @@ class SteamRoutingTests(unittest.TestCase):
         ):
             shutil.copyfile(ROOT / name, batch / name)
         source = batch / "MESL-ACL4SSR.yaml"
-        source.write_text(
-            "proxies:\n"
-            "  - name: HK test\n"
-            "    type: socks5\n"
-            "    server: 127.0.0.1\n"
-            "    port: 9\n",
-            encoding="utf-8",
-        )
+        cls.source_profile = {
+            "proxies": [
+                {"name": "HK test", "type": "socks5", "server": "127.0.0.1", "port": 9},
+            ],
+            "dns": {
+                "enable": True,
+                "listen": "127.0.0.1:1053",
+                "enhanced-mode": "fake-ip",
+                "fake-ip-range": "198.18.0.1/16",
+                "fake-ip-filter": ["*.lan", "rule-set:cn-domain"],
+                "default-nameserver": ["1.1.1.1"],
+                "nameserver": ["https://dns.example/dns-query"],
+                "direct-nameserver": ["https://direct-dns.example/dns-query"],
+                "proxy-server-nameserver": ["1.1.1.1"],
+                "nameserver-policy": {
+                    "rule-set:cn-domain": ["https://direct-dns.example/dns-query"],
+                    "+.example.org": "https://dns.example/dns-query",
+                },
+                "respect-rules": True,
+                "use-hosts": True,
+            },
+            "rule-providers": {
+                "cn-domain": {
+                    "type": "http",
+                    "behavior": "domain",
+                    "format": "yaml",
+                    "url": "https://rules.example/cn-domain.yaml",
+                    "path": "./ruleset/cn-domain.yaml",
+                    "interval": 86400,
+                },
+                "Steam": {
+                    "type": "http",
+                    "behavior": "classical",
+                    "format": "text",
+                    "url": "https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/Ruleset/Steam.list",
+                    "path": "./ruleset/Steam.list",
+                },
+            },
+            "proxy-groups": [
+                {"name": "🐟 漏网之鱼", "type": "select", "proxies": ["DIRECT"]},
+            ],
+            "rules": ["MATCH,DIRECT"],
+        }
+        source.write_text(yaml.safe_dump(cls.source_profile, allow_unicode=True), encoding="utf-8")
         source_bytes_before = source.read_bytes()
+        fragment = batch / "nodes.txt"
+        fragment.write_text(
+            yaml.safe_dump({"proxies": cls.source_profile["proxies"]}), encoding="utf-8"
+        )
+        cls.fragment_path = fragment
+        cls.fragment_bytes_before = fragment.read_bytes()
+        fragment_output = batch / "nodes.acl4ssr-full.yaml"
         cli_output = work / "cli.yaml"
         batch_output = batch / "MESL-ACL4SSR.acl4ssr-full.yaml"
         env = dict(os.environ, PYTHONUTF8="1", ACL4SSR_SKIP_PY_PAUSE="1")
@@ -84,7 +127,20 @@ class SteamRoutingTests(unittest.TestCase):
         cls.profiles = {
             "cli": yaml.safe_load(cli_output.read_text(encoding="utf-8")),
             "batch": yaml.safe_load(batch_output.read_text(encoding="utf-8")),
+            "fragment": yaml.safe_load(fragment_output.read_text(encoding="utf-8")),
         }
+        cls.batch_output_bytes = {
+            path: path.read_bytes() for path in (batch_output, fragment_output)
+        }
+        result = subprocess.run(
+            commands[-1], cwd=work, env=env, capture_output=True,
+            text=True, encoding="utf-8", timeout=10,
+        )
+        if result.returncode:
+            raise AssertionError(
+                f"Repeated batch conversion exited {result.returncode}:\n"
+                f"{result.stdout}\n{result.stderr}"
+            )
 
     def test_batch_preserves_mesl_source_and_writes_acl4ssr_output(self) -> None:
         self.assertEqual(self.source_path.name, "MESL-ACL4SSR.yaml")
@@ -94,6 +150,31 @@ class SteamRoutingTests(unittest.TestCase):
         )
         self.assertNotEqual(self.source_path.resolve(), self.batch_output_path.resolve())
         self.assertEqual(self.source_path.read_bytes(), self.source_bytes_before)
+
+    def test_full_yaml_preserves_dns_and_referenced_providers(self) -> None:
+        for entry in ("cli", "batch"):
+            with self.subTest(entry=entry):
+                profile = self.profiles[entry]
+                self.assertEqual(profile["dns"], self.source_profile["dns"])
+                self.assertEqual(
+                    profile["rule-providers"]["cn-domain"],
+                    self.source_profile["rule-providers"]["cn-domain"],
+                )
+                for provider in iter_rule_set_refs(profile["dns"]):
+                    self.assertIn(provider, profile["rule-providers"])
+                self.assertLess(list(profile).index("dns"), list(profile).index("proxies"))
+
+    def test_node_fragment_does_not_invent_dns_or_modify_source(self) -> None:
+        self.assertNotIn("dns", self.profiles["fragment"])
+        self.assertEqual(self.fragment_path.read_bytes(), self.fragment_bytes_before)
+
+    def test_repeated_batch_skips_generated_outputs(self) -> None:
+        expected = {path.name for path in self.batch_output_bytes}
+        actual = {path.name for path in self.source_path.parent.glob("*.acl4ssr-full.yaml")}
+        self.assertEqual(actual, expected)
+        for path, before in self.batch_output_bytes.items():
+            with self.subTest(output=path.name):
+                self.assertEqual(path.read_bytes(), before)
 
     def test_steam_and_download_providers_use_game_policy(self) -> None:
         for entry, profile in self.profiles.items():

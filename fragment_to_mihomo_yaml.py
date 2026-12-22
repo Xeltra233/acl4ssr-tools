@@ -635,30 +635,6 @@ def apply_defaults(profile: dict[str, Any]) -> dict[str, Any]:
 
     return profile
 
-ACL4SSR_PROVIDER_MARK = "ACL4SSR/ACL4SSR"
-ACL4SSR_GROUP_MARKS = ("漏网之鱼", "兜底")
-
-
-def has_acl4ssr_rules(profile: dict[str, Any]) -> bool:
-    """True when this profile already carries the ACL4SSR group and rule set.
-
-    Re-converting such a file is a no-op that only rewrites it, so callers can
-    skip it instead of regenerating identical output.
-    """
-    for definition in (profile.get("rule-providers") or {}).values():
-        if not isinstance(definition, dict):
-            continue
-        if ACL4SSR_PROVIDER_MARK in str(definition.get("url") or ""):
-            return True
-
-    for group in profile.get("proxy-groups") or []:
-        if not isinstance(group, dict):
-            continue
-        name = str(group.get("name") or "")
-        if any(mark in name for mark in ACL4SSR_GROUP_MARKS):
-            return True
-    return False
-
 def validate_profile(profile: dict[str, Any]) -> list[str]:
     """Return structural problems that would make Mihomo reject the profile."""
     problems: list[str] = []

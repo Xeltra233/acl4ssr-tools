@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Double-click entry point: convert all TXT node fragments in this folder."""
+"""Double-click entry point: convert node fragments and full YAML profiles."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def find_sources() -> list[Path]:
     return sources
 
 
-def convert_one(source: Path, template_source: str) -> bool:
+def convert_one(source: Path, template_source: str) -> None:
     module = converter()
     text = module.read_text(str(source))
     profile = module.load_profile(text)
@@ -52,9 +52,6 @@ def convert_one(source: Path, template_source: str) -> bool:
     names = module.proxy_names(profile)
     if not names:
         raise ValueError("no proxies found")
-    if module.has_acl4ssr_rules(profile):
-        print(f"SKIP: {source.name} 已套用 ACL4SSR 规则，跳过不重新生成")
-        return False
     renames = module.dedupe_proxy_names(profile)
     profile = module.apply_acl4ssr_template(profile, module.read_template(template_source))
     profile = module.apply_defaults(profile)
@@ -74,7 +71,6 @@ def convert_one(source: Path, template_source: str) -> bool:
         policy = final_dns.get("nameserver-policy")
         detail = f", {len(policy)} nameserver-policy entry(s)" if isinstance(policy, dict) else ""
         print(f"     kept dns: {final_dns.get('enhanced-mode', 'n/a')}{detail}")
-    return True
 
 
 def main() -> int:
@@ -109,19 +105,16 @@ def main() -> int:
     print(f"\nFound {len(sources)} input file(s).")
     failed = 0
     converted = 0
-    skipped = 0
     for source in sources:
         try:
-            if convert_one(source, template_source):
-                converted += 1
-            else:
-                skipped += 1
+            convert_one(source, template_source)
+            converted += 1
         except Exception:
             failed += 1
             print(f"\nFAILED: {source.name}")
             print(traceback.format_exc().rstrip())
 
-    print(f"\nDone. Converted: {converted}, Skipped: {skipped}, Failed: {failed}")
+    print(f"\nDone. Converted: {converted}, Failed: {failed}")
     return 1 if failed else 0
 
 

@@ -37,7 +37,7 @@ profile.yaml          -> profile.acl4ssr-full.yaml
 MESL-ACL4SSR.yaml     -> MESL-ACL4SSR.acl4ssr-full.yaml
 ```
 
-已经是 `.acl4ssr-full.yaml` 的输出文件会被跳过，不会重复转换。已经套用过 ACL4SSR 规则的 YAML（`rule-providers` 指向 ACL4SSR，或分组里带“漏网之鱼”）也会被识别并跳过，转换时打印 `SKIP: xxx.yaml 已套用 ACL4SSR 规则，跳过不重新生成`，原文件不改动。多个输入映射到同一输出名时脚本直接报错退出，不会覆盖。
+已经是 `.acl4ssr-full.yaml` 的输出文件会被跳过，不会循环生成。其他输入即使已有 ACL4SSR provider 或分组，也会按当前本地模板重新生成独立输出，并保留源 YAML 的 DNS。多个输入映射到同一输出名时脚本直接报错退出，不会覆盖。
 
 `convert.log` 会记录每次双击运行的结果。不要优先双击 `.py` 文件，Windows 可能会用没装依赖的 Python 或直接用编辑器打开它。
 
@@ -82,9 +82,9 @@ python C:\project\acl4ssr-tools\fragment_to_mihomo_yaml.py C:\path\to\profile.ya
 - 不把整个 `windows.net`、`aliyuncs.com` 或通用 OCSP 证书服务归为游戏平台，也不将临时 Fake-IP 写进分流规则。仅凭路由器域名规则无法区分哪个 Windows 进程发起了共享服务请求。
 - “游戏平台”选择 `DIRECT` 时仍然直连；这些修改统一分组，不替用户选择代理节点。
 
-已有配置不会在路由器上自动生效，需要重新导入并加载更新后的 YAML。双击入口仍跳过已套用 ACL4SSR 的配置；如需显式重生成已有配置，可使用上面的命令行入口并指定不同输出路径。显式使用远程原版 INI 不包含本地 Steam 修正。
+已有配置不会在路由器上自动生效，需要重新导入并加载更新后的 YAML。将原 YAML 放入目录后双击转换，即可另存生成带原 DNS 的更新配置；不要只转换不含 DNS 的节点 TXT。显式使用远程原版 INI 不包含本地 Steam 修正。
 
-定向回归：`python -m unittest -v test_steam_routing`，实际运行命令行与批量转换入口，检查输出规则及优先级；不替代路由器实时命中验证。
+定向回归：`python -m unittest -v test_steam_routing`，实际运行命令行与批量转换入口，检查已有 ACL4SSR 配置的 DNS 及 provider 保留、源文件不变、输出防循环和 Steam 规则优先级；不替代路由器实时命中验证。
 
 ## 说明
 
